@@ -1,0 +1,284 @@
+// Entity - AI Visibility Audit Platform
+// Prisma Schema for PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// Multi-tenant Organization
+// ============================================
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  plan      Plan     @default(FREE)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users User[]
+  sites Site[]
+
+  @@index([slug])
+}
+
+enum Plan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+// ============================================
+// Users
+// ============================================
+
+model User {
+  id             String   @id @default(cuid())
+  email          String   @unique
+  name           String?
+  hashedPassword String?
+  image          String?
+  emailVerified  DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role           UserRole     @default(MEMBER)
+
+  accounts Account[]
+  sessions Session[]
+
+  @@index([organizationId])
+  @@index([email])
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+// ============================================
+// Auth.js Models
+// ============================================
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ============================================
+// Sites & Audits
+// ============================================
+
+model Site {
+  id             String    @id @default(cuid())
+  url            String
+  name           String
+  domain         String
+  lastAuditAt    DateTime?
+  aiReadinessScore Int?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime? // Soft delete
+
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  audits Audit[]
+
+  @@index([organizationId])
+  @@index([domain])
+  @@index([deletedAt])
+}
+
+model Audit {
+  id           String      @id @default(cuid())
+  status       AuditStatus @default(PENDING)
+  errorMessage String?
+
+  // Composite scores
+  aiReadinessScore    Int?
+  llmReadabilityScore Int?
+  shareOfAiVoice      Float?
+
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  siteId String
+  site   Site   @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  pageAudits PageAudit[]
+  insights   AuditInsight[]
+
+  @@index([siteId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+enum AuditStatus {
+  PENDING
+  CRAWLING
+  ANALYZING
+  GENERATING_INSIGHTS
+  COMPLETED
+  FAILED
+}
+
+// ============================================
+// Page-level Audit Data
+// ============================================
+
+model PageAudit {
+  id  String @id @default(cuid())
+  url String
+
+  // HTTP
+  httpStatus     Int
+  responseTimeMs Int
+  isHttps        Boolean
+
+  // Heading structure
+  hasH1                  Boolean
+  h1Text                 String?
+  isValidHeadingHierarchy Boolean
+  headingHierarchyJson   Json?
+
+  // Content
+  wordCount        Int
+  readabilityGrade Float
+  hasFAQContent    Boolean
+  hasHowToContent  Boolean
+  contentSnippet   String   @db.Text
+
+  // Meta
+  title           String?
+  metaDescription String?
+  canonicalUrl    String?
+  language        String?
+
+  // Schema.org
+  schemaTypesJson       Json?
+  hasProfilePageSchema  Boolean @default(false)
+  hasAuthorSchema       Boolean @default(false)
+
+  // Author / E-E-A-T (2026 - crucial for AI citation)
+  authorName           String?
+  authorUrl            String?
+  authorSocialProfiles String[] @default([])
+
+  // robots.txt compliance
+  aiBotComplianceJson Json?
+
+  // Performance - INP
+  inpValue             Int?
+  inpIsReliable        Boolean @default(false)
+  inpSampleSize        Int     @default(0)
+  inpContainerCpuWarning Boolean @default(false)
+
+  // Sitemap
+  hasSitemap Boolean @default(false)
+
+  createdAt DateTime @default(now())
+
+  auditId String
+  audit   Audit  @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@index([auditId])
+  @@index([url])
+}
+
+// ============================================
+// AI-Generated Business Insights
+// ============================================
+
+model AuditInsight {
+  id String @id @default(cuid())
+
+  title       String
+  description String   @db.Text
+  impact      String   @db.Text
+  action      String   @db.Text
+  severity    InsightSeverity
+  category    InsightCategory
+
+  isQuickWin            Boolean
+  estimatedTimeMinutes  Int
+  aiVisibilityImpact    AIVisibilityImpact
+
+  // AI response metadata
+  summary                       String?  @db.Text
+  aiReadinessVerdict            String?
+  quickWinsCount                Int?
+  estimatedTotalImprovementTime String?
+
+  createdAt DateTime @default(now())
+
+  auditId String
+  audit   Audit  @relation(fields: [auditId], references: [id], onDelete: Cascade)
+
+  @@index([auditId])
+  @@index([severity])
+  @@index([isQuickWin])
+}
+
+enum InsightSeverity {
+  critical
+  warning
+  opportunity
+}
+
+enum InsightCategory {
+  llm_readability
+  schema_markup
+  robots_compliance
+  content_structure
+  performance
+  author_authority
+}
+
+enum AIVisibilityImpact {
+  high
+  medium
+  low
+}

@@ -1,0 +1,31 @@
+# Entity Crawler - Optimized Docker Image for Playwright
+# Based on the official Playwright image with Node.js
+#
+# IMPORTANT: Resource requirements for accurate INP measurement:
+# - Run with at least 1GB RAM (--memory=1g)
+# - Use --ipc=host to prevent Chromium shared memory issues
+# - Allocate dedicated CPU (--cpus=1.0) for consistent timing
+
+FROM mcr.microsoft.com/playwright:v1.51.0-noble
+
+WORKDIR /app
+
+# Install dependencies
+COPY package.json pnpm-lock.yaml* ./
+RUN npm install -g pnpm && pnpm install --frozen-lockfile
+
+# Copy application code
+COPY . .
+
+# Build the application
+RUN pnpm build
+
+# The crawler runs as part of the Next.js app but in a
+# dedicated container with more resources for Playwright
+ENV NODE_ENV=production
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+
+# Non-root user for security (Playwright image includes pwuser)
+USER pwuser
+
+CMD ["node", "dist/crawler/worker.js"]

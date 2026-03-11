@@ -1,0 +1,96 @@
+# Entity - Docker Configuration
+# Optimized for Playwright crawler with proper resource allocation
+
+services:
+  # ===========================================
+  # PostgreSQL Database
+  # ===========================================
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: entity
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-entity_dev_password}
+      POSTGRES_DB: entity
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U entity"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ===========================================
+  # Next.js Application
+  # ===========================================
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://entity:${DB_PASSWORD:-entity_dev_password}@db:5432/entity?schema=public
+      INNGEST_DEV_URL: http://inngest:8288
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    # Sufficient memory for the app + Prisma
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # ===========================================
+  # Playwright Crawler Worker
+  # ===========================================
+  # CRITICAL: This container needs special resource allocation
+  # for accurate INP (Interaction to Next Paint) measurement.
+  #
+  # - 1GB RAM minimum: Prevents Chromium OOM and false INP positives
+  # - --ipc=host: Prevents shared memory issues in Chromium
+  # - CPU shares: Helps reduce timing variability in INP measurement
+  #
+  crawler:
+    build:
+      context: .
+      dockerfile: Dockerfile.crawler
+    restart: unless-stopped
+    ipc: host  # REQUIRED for Chromium stability in Docker
+    environment:
+      DATABASE_URL: postgresql://entity:${DB_PASSWORD:-entity_dev_password}@db:5432/entity?schema=public
+      INNGEST_DEV_URL: http://inngest:8288
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1G      # Minimum 1GB for reliable INP measurement
+          cpus: "1.0"     # Dedicated CPU core reduces timing jitter
+        reservations:
+          memory: 768M    # Guaranteed memory floor
+          cpus: "0.5"
+
+  # ===========================================
+  # Inngest Dev Server (development only)
+  # ===========================================
+  inngest:
+    image: inngest/inngest:latest
+    restart: unless-stopped
+    ports:
+      - "8288:8288"
+    environment:
+      INNGEST_LOG_LEVEL: info
+    profiles:
+      - dev
+
+volumes:
+  postgres_data:

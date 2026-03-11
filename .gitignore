@@ -1,0 +1,90 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+.next/
+out/
+dist/
+build/
+
+# Environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env*.local
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Testing
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+
+# Database
+*.sqlite
+*.sqlite3
+prisma/*.db
+
+# Vercel
+.vercel/
+
+# TypeScript
+*.tsbuildinfo
+
+# Playwright
+/playwright/.cache/
+
+# Inngest
+.inngest/
+
+# Docker
+docker-compose.override.yml
+
+# OS
+Thumbs.db
+Desktop.ini
+
+# Secrets (never commit these!)
+*.pem
+*.key
+credentials.json
+service-account.json
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+
+# Cache
+.cache/
+.parcel-cache/
+.turbo/
+
+# Sentry
+.sentryclirc
+
+# OpenCode / Agents
+.opencode/
+.agents/
+.gemini/
+nul
+skills-lock.json
+opencode.json
